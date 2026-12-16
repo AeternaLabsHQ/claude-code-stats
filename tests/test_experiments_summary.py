@@ -167,7 +167,7 @@ class EmptyAndShapeTest(unittest.TestCase):
         for k in ("metrics", "changes", "support"):
             self.assertNotIn(k, c)
         self.assertEqual(set(c["baseline"]), {"replies", "sessions", "from",
-                                              "to"})
+                                              "to", "data_from", "data_to"})
         for r in c["rows"]:
             self.assertEqual(set(r), {"key", "group", "kind", "base",
                                       "value", "change", "lo", "hi", "p",
@@ -803,6 +803,29 @@ class BaselineWindowTest(unittest.TestCase):
         self.assertEqual(b["sessions"], 1)
         self.assertEqual(b["from"], day(-14))
         self.assertEqual(b["to"], day(17))
+        # The days the baseline actually has replies on, inside the window.
+        self.assertEqual(b["data_from"], day(-14))
+        self.assertEqual(b["data_to"], day(17))
+
+    def test_baseline_data_range_is_narrower_than_window(self):
+        # Baseline replies only before the ID started: the window reaches
+        # 14 days past the ID, the data stops the day before it.
+        sess = {"s1": session({
+            (MODEL, "", day(-9)): bucket(10),
+            (MODEL, "", day(-1)): bucket(20),
+            (MODEL, FULL, day(0)): bucket(5),
+            (MODEL, FULL, day(1)): bucket(5),
+            ("other-model", "", day(30)): bucket(10),
+        })}
+        b = card(build_experiment_summary(sess, {}))["baseline"]
+        self.assertEqual((b["from"], b["to"]), (day(-9), day(1)))
+        self.assertEqual((b["data_from"], b["data_to"]), (day(-9), day(-1)))
+
+    def test_baseline_data_range_none_without_baseline(self):
+        sess = {"s1": session({(MODEL, FULL, day(0)): bucket(5)})}
+        b = card(build_experiment_summary(sess, {}))["baseline"]
+        self.assertIsNone(b["data_from"])
+        self.assertIsNone(b["data_to"])
 
     def test_baseline_window_clamped_to_observed_model_days(self):
         sess = {"s1": session({

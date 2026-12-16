@@ -28,6 +28,10 @@ DEFAULT_CORRECTION_WORDS = [
     "rückgängig", "undo", "stimmt nicht", "funktioniert nicht",
     "doesn't work"]
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
+# Tools of the desktop app's task list (update_plan, wrap_up). They are
+# called with identical input by design ({"advance": true}), so they stay
+# out of the repeated-call count and its base.
+BOOKKEEPING_TOOL_MARK = "ccd_turn__"
 
 
 def normalize_atis(raw) -> str:
@@ -109,7 +113,7 @@ def new_bucket() -> dict:
             "bash_cmds": 0, "out_hist": {}, "bash_hist": {},
             "tool_calls": 0, "prompts": 0, "corrections": 0,
             "interrupts": 0, "rejected": 0, "tool_errors": 0,
-            "repeat_calls": 0, "edit_calls": 0, "re_edits": 0,
+            "repeat_calls": 0, "repeat_base": 0, "edit_calls": 0, "re_edits": 0,
             "active_ms": 0, "think_replies": 0, "think_tokens": 0,
             "think_hist": {}}
 
@@ -124,6 +128,10 @@ def _call_key(block: dict) -> str:
     except (TypeError, ValueError):
         inp = repr(block.get("input"))
     return str(block.get("name")) + inp
+
+
+def _is_bookkeeping(block: dict) -> bool:
+    return BOOKKEEPING_TOOL_MARK in str(block.get("name") or "")
 
 
 def add_reply(bucket: dict, content_blocks: list, output_tokens: int,
@@ -162,6 +170,9 @@ def add_reply(bucket: dict, content_blocks: list, output_tokens: int,
         _bump(bucket["think_hist"], hist_bin(thinking_tokens))
     if seen_calls is not None:
         for b in tool_uses:
+            if _is_bookkeeping(b):
+                continue
+            bucket["repeat_base"] += 1
             ck = _call_key(b)
             if ck in seen_calls:
                 bucket["repeat_calls"] += 1
@@ -241,7 +252,7 @@ METRICS = [
     {"key": "tool_error_rate", "group": "quality", "kind": "rate",
      "stat": ("ratio", "tool_errors", "tool_calls")},
     {"key": "repeat_call_rate", "group": "quality", "kind": "rate",
-     "stat": ("ratio", "repeat_calls", "tool_calls")},
+     "stat": ("ratio", "repeat_calls", "repeat_base")},
     {"key": "rejected_rate", "group": "quality", "kind": "rate",
      "stat": ("ratio", "rejected", "tool_calls")},
     {"key": "interrupt_rate", "group": "quality", "kind": "rate",
@@ -629,11 +640,12 @@ def _card(acc: dict, atis: str, model: str) -> dict:
     hi = min(span[1], (_parse_day(last_day) + timedelta(
         days=BASELINE_PAD_DAYS)).isoformat())
 
-    base_sids, base_units = [], []
+    base_sids, base_units, base_days = [], [], []
     for sid, days in acc["base"].get(model, {}).items():
         strata = {}
         for d, cell in days.items():
             if lo <= d <= hi:
+                base_days.append(d)
                 for s, bs in cell.items():
                     strata.setdefault(s, []).extend(bs)
         if strata:
@@ -678,7 +690,11 @@ def _card(acc: dict, atis: str, model: str) -> dict:
         "late_replies": acc["id_late"].get(k, 0),
         "base_late_replies": sum(base_late.get(sid, 0) for sid in base_sids),
         "baseline": {"replies": sum(base_mix.values()),
-                     "sessions": len(base_sids), "from": lo, "to": hi},
+                     "sessions": len(base_sids), "from": lo, "to": hi,
+                     # Days the baseline actually has replies on; the
+                     # window above is only where it may come from.
+                     "data_from": min(base_days) if base_days else None,
+                     "data_to": max(base_days) if base_days else None},
         "rows": rows, "verdict": verdict, "reason": reason,
     }
 

@@ -420,6 +420,20 @@ class RicherBucketTest(unittest.TestCase):
         self.assertEqual(b["edit_calls"], 3)
         self.assertEqual(b["re_edits"], 1)
 
+    def test_task_list_calls_are_not_repeats(self):
+        # The desktop app's task-list tool is called with the same input
+        # ({"advance": true}) by design; it is bookkeeping, not a retry.
+        adv = tu("mcp__ccd_turn__update_plan", advance=True)
+        b = absorb([
+            reply("m1", [adv, tu("Read", file_path="/a")], ts=at(0)),
+            reply("m2", [adv, tu("Read", file_path="/a")], ts=at(1)),
+            reply("m3", [tu("mcp__ccd_turn__wrap_up", recap="x")], ts=at(2)),
+            reply("m4", [tu("mcp__ccd_turn__wrap_up", recap="x")], ts=at(3)),
+        ])["S1"]["experiments"][key()][DAY]
+        self.assertEqual(b["tool_calls"], 6)    # still tool calls
+        self.assertEqual(b["repeat_base"], 2)   # but not a repeat's base
+        self.assertEqual(b["repeat_calls"], 1)  # only the second Read
+
     def test_notebook_edit_uses_notebook_path(self):
         b = absorb([
             reply("m1", [tu("NotebookEdit", notebook_path="/n.ipynb")],

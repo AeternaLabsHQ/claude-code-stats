@@ -210,6 +210,15 @@ class ExperimentsHtmlTest(unittest.TestCase):
             "anon": {"exp": summary(sources=("desktop", "laptop"),
                                     current=cur),
                      "L": cls.L, "anon": True},
+            # Baseline data stop the day the ID starts (2026-06-21).
+            "before_after": {"exp": summary(baseline={
+                "replies": 400, "sessions": 30, "from": "2026-06-06",
+                "to": "2026-07-06", "data_from": "2026-06-08",
+                "data_to": "2026-06-21"}), "L": cls.L},
+            "overlap": {"exp": summary(baseline={
+                "replies": 400, "sessions": 30, "from": "2026-06-06",
+                "to": "2026-07-06", "data_from": "2026-06-08",
+                "data_to": "2026-06-30"}), "L": cls.L},
             "late": {"exp": summary(late_replies=4, base_late_replies=6,
                                     unmatched_replies=9),
                      "L": cls.L},
@@ -503,6 +512,30 @@ class ExperimentsHtmlTest(unittest.TestCase):
         self.assertNotIn("exp-late", foot)
         self.assertNotIn("exp-unmatched", foot)
 
+    def _foot(self, name):
+        h = self.out[name]
+        return h[h.index('class="exp-card-foot'):h.index("</article>")]
+
+    def test_card_foot_falls_back_to_window(self):
+        # Older data without data_from / data_to: the window is shown.
+        foot = self._foot("changed")
+        self.assertIn("Jun 6, 2026", foot)
+        self.assertIn("Jul 6, 2026", foot)
+        self.assertNotIn("exp-before-after", foot)
+
+    def test_card_foot_shows_data_days_not_window(self):
+        foot = self._foot("overlap")
+        self.assertIn("Jun 8, 2026", foot)
+        self.assertIn("Jun 30, 2026", foot)
+        self.assertNotIn("Jun 6, 2026", foot)
+        self.assertNotIn("Jul 6, 2026", foot)
+        self.assertNotIn("exp-before-after", foot)
+
+    def test_before_after_note(self):
+        foot = self._foot("before_after")
+        self.assertIn("exp-before-after", foot)
+        self.assertIn(self.L["before_after"], foot)
+
     def test_late_and_unmatched_lines(self):
         h = self.out["late"]
         self.assertIn("exp-late", h)
@@ -593,18 +626,18 @@ class ExperimentsHtmlTest(unittest.TestCase):
         self.assertIn(self.L["caveats_title"], h)
         items = self.L["caveats"]
         self.assertIsInstance(items, list)
-        self.assertEqual(len(items), 10)
+        self.assertEqual(len(items), 11)
 
         def shown(c):   # as escHtml writes it
             return c.replace("{late}", "7").replace("'", "&#39;")
         for c in items:
             self.assertIn(shown(c), h)
-        self.assertEqual(h.count("<li>"), 10)
+        self.assertEqual(h.count("<li>"), 11)
         # The English fallback carries the same list.
         nl = self.out["no_locale"]
         for c in items:
             self.assertIn(shown(c), nl)
-        self.assertEqual(len(load_locale("de")["experiments"]["caveats"]), 10)
+        self.assertEqual(len(load_locale("de")["experiments"]["caveats"]), 11)
 
     def test_caveats_name_model_scope_and_window_cut(self):
         blob = " ".join(self.L["caveats"])

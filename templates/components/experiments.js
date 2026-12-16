@@ -69,6 +69,7 @@
       m_correction_rate: L.m_correction_rate || 'Prompts that look like corrections',
       m_re_edit_rate: L.m_re_edit_rate || 'Edits of a file already edited',
       card_foot: L.card_foot || 'Without ID: same model without a recorded experiment ID, {from} to {to} ({base} replies in {sessions} sessions). With ID: {n} replies.',
+      before_after: L.before_after || 'The baseline has no replies after the day the ID started, so this compares before with after, not the same days.',
       entrypoints_line: L.entrypoints_line || 'Entrypoints (replies) - with ID: {id}. Without ID: {base}.',
       sdk_excluded: L.sdk_excluded || '{n} SDK replies excluded',
       effort_line: L.effort_line || 'Effort mix with ID: {mix}. Each row reweights the baseline to the ID side\'s mix of that row\'s own base (for example tool replies or Bash commands), over the effort levels both sides have. Per-session rows are not reweighted.',
@@ -87,6 +88,7 @@
         'IDs are shown shortened, the full ID is used internally.',
         'Cost is list price including cache reads.',
         'Subagent transcripts are not counted.',
+        'Repeated identical tool calls leave out the task list of the Claude app (update_plan, wrap_up), which repeats its input by design.',
         'Significance is per session (replies of one session are not independent), and the medians use Woodruff intervals.',
         'Per-session and per-prompt rows only count this card\'s model: replies of other models in the same session are left out, and each prompt counts toward the model that gave the first reply to it. A session that switched models is split between cards, so a model that rarely answered a prompt first can show few or no prompts per session.',
         'Baseline sessions only count their replies inside the baseline window: a session that runs across the edge of the window enters the per-session rows with the part inside it.',
@@ -341,11 +343,19 @@
     meta.push((e.sources || []).map(src).join(', '));
     meta.push(num(m.sessions != null ? m.sessions : (e.sessions || 0), 0) + ' ' + T.sessions);
 
+    // The days the baseline has replies on; older data only has the window.
+    const baseFrom = base.data_from || base.from;
+    const baseTo = base.data_to || base.to;
     let foot = '<p>' + esc(fill(T.card_foot, {
-      from: fmtDay(base.from, true), to: fmtDay(base.to, true),
+      from: fmtDay(baseFrom, true), to: fmtDay(baseTo, true),
       base: num(base.replies || 0, 0), sessions: num(base.sessions || 0, 0),
       n: num(m.replies || 0, 0),
-    })) + '</p>';
+    }));
+    const idFirst = m.first_day || e.first_day;
+    if (base.data_to && idFirst && base.data_to <= idFirst) {
+      foot += ' <span class="exp-before-after">' + esc(T.before_after) + '</span>';
+    }
+    foot += '</p>';
     let eps = fill(T.entrypoints_line, { id: epText(m.entrypoints), base: epText(m.base_entrypoints) });
     if (m.base_sdk_replies > 0) eps += ' ' + fill(T.sdk_excluded, { n: num(m.base_sdk_replies, 0) }) + '.';
     foot += '<p class="exp-eps">' + esc(eps) + '</p>';

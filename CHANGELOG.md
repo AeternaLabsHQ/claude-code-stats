@@ -4,6 +4,10 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+- **Repeated identical tool calls no longer count the Claude app's task list.** Its tool is called with the same input every time a step is done, so busy sessions in the desktop app looked like a model stuck in a loop. The row now leaves the task-list calls out of both the count and its base.
+- **The comparison card names the days the baseline actually covers.** It used to print the search window (up to 14 days around the ID), which can reach days without any baseline replies. When the baseline has no replies after the day the ID started, the card now says that it compares before with after.
+
 ## [1.5.0] - 2026-11-13
 
 The Experiments comparison is stricter and fairer: it compares like with like (interactive use, same effort level) and tells you how sure it is. The pricing table also knows Fable 5.2 and the Mythos models.
